@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <title>VO45 IPTV</title>
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <!-- Eski webOS Chromium uyumlu ES5 hls.js surumu -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@0.14.17/dist/hls.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -106,10 +107,10 @@
       position: absolute;
       top: 32px;
       right: 36px;
-      background: rgba(17, 19, 23, 0.9);
+      background: rgba(17, 19, 23, 0.92);
       border: 2px solid #facc15;
       color: #ffffff;
-      padding: 16px 26px;
+      padding: 18px 28px;
       border-radius: 10px;
       font-size: 26px;
       font-weight: bold;
@@ -118,7 +119,7 @@
     }
     #channel-sub {
       display: block;
-      font-size: 15px;
+      font-size: 16px;
       font-weight: normal;
       color: #facc15;
       margin-top: 6px;
@@ -170,7 +171,7 @@
     var playingIndex = -1;
     var isPlaying = false;
     var hls = null;
-    var triedHlsFallback = false;
+    var attemptStep = 0;
 
     var gridEl = document.getElementById('grid');
     var statusEl = document.getElementById('status');
@@ -274,16 +275,43 @@
       }, 3000);
     }
 
-    function startHlsFallback(url, name) {
-      if (typeof Hls === 'undefined' || !Hls.isSupported()) {
-        showChannelOSD(name, 'Hata: Yayın biçimi desteklenmiyor', 0);
-        return;
-      }
+    function resetVideoElement() {
       if (hls) {
         hls.destroy();
         hls = null;
       }
-      showChannelOSD(name, 'Alternatif oynatıcı deneniyor...', 0);
+      videoEl.pause();
+      videoEl.removeAttribute('src');
+      while (videoEl.firstChild) {
+        videoEl.removeChild(videoEl.firstChild);
+      }
+      videoEl.load();
+    }
+
+    // webOS GStreamer motoruna explicit MIME type vererek oynat
+    function playWithSourceTag(url, mimeType) {
+      resetVideoElement();
+      var source = document.createElement('source');
+      source.src = url;
+      if (mimeType) {
+        source.type = mimeType;
+      }
+      videoEl.appendChild(source);
+      videoEl.load();
+      var p = videoEl.play();
+      if (p && p.catch) {
+        p.catch(function () {});
+      }
+    }
+
+    function playWithHlsJs(url, name) {
+      if (typeof Hls === 'undefined' || !Hls.isSupported()) {
+        var errCode = videoEl.error ? videoEl.error.code : 'MSE yok';
+        showChannelOSD(name, 'Yayın açılamadı (Kod: ' + errCode + ')', 0);
+        return;
+      }
+      resetVideoElement();
+      showChannelOSD(name, 'HLS motoru deneniyor...', 0);
       hls = new Hls();
       hls.loadSource(url);
       hls.attachMedia(videoEl);
@@ -292,12 +320,38 @@
       });
       hls.on(Hls.Events.ERROR, function (_, data) {
         if (data && data.fatal) {
-          showChannelOSD(name, 'Yayın açılamadı (' + (data.details || 'Bağlantı hatası') + ')', 0);
+          showChannelOSD(name, 'Akış hatası: ' + (data.details || 'Bağlantı kesildi'), 0);
         }
       });
     }
 
-    // LG webOS yerel oynatıcı olayları
+    function tryNextPlaybackMethod() {
+      if (!isPlaying || !channels[playingIndex]) return;
+      var ch = channels[playingIndex];
+      var httpUrl = ch.url.replace(/^https:\/\//i, 'http://');
+      attemptStep++;
+
+      if (attemptStep === 1) {
+        // 1. Adım: MPEG-TS MIME tipi ile (Vavoo akışları için)
+        showChannelOSD(ch.name, 'Bağlanıyor (TS)...', 0);
+        playWithSourceTag(ch.url, 'video/mp2t');
+      } else if (attemptStep === 2) {
+        // 2. Adım: HLS M3U8 MIME tipi ile
+        showChannelOSD(ch.name, 'Bağlanıyor (HLS)...', 0);
+        playWithSourceTag(ch.url, 'application/x-mpegURL');
+      } else if (attemptStep === 3 && httpUrl !== ch.url) {
+        // 3. Adım: Eski TV sertifika hatasına karşı HTTP + TS
+        showChannelOSD(ch.name, 'Bağlanıyor (HTTP)...', 0);
+        playWithSourceTag(httpUrl, 'video/mp2t');
+      } else if (attemptStep === 4) {
+        // 4. Adım: ES5 hls.js motoru
+        playWithHlsJs(ch.url, ch.name);
+      } else {
+        var code = videoEl.error ? videoEl.error.code : '?';
+        showChannelOSD(ch.name, 'Yayın açılamadı (Hata Kodu: ' + code + ')', 0);
+      }
+    }
+
     videoEl.addEventListener('playing', function () {
       if (isPlaying && channels[playingIndex]) {
         showChannelOSD(channels[playingIndex].name, '', 3500);
@@ -305,16 +359,8 @@
     });
 
     videoEl.addEventListener('error', function () {
-      if (!isPlaying || !channels[playingIndex]) return;
-      var ch = channels[playingIndex];
-      if (!triedHlsFallback) {
-        triedHlsFallback = true;
-        startHlsFallback(ch.url, ch.name);
-      } else {
-        var errCode = videoEl.error ? videoEl.error.code : '?';
-        showChannelOSD(ch.name, 'Yayın hatası (Kod: ' + errCode + ')', 0);
-      }
-    });
+      tryNextPlaybackMethod();
+    }, true);
 
     function openChannel(idx) {
       var ch = channels[idx];
@@ -322,22 +368,9 @@
 
       playingIndex = idx;
       isPlaying = true;
-      triedHlsFallback = false;
+      attemptStep = 0;
       playerScreenEl.className = 'active';
-      showChannelOSD(ch.name, 'Bağlanıyor...', 0);
-
-      if (hls) {
-        hls.destroy();
-        hls = null;
-      }
-
-      // Önce LG webOS dahili donanım oynatıcısını kullan (TS + HLS uyumlu)
-      videoEl.pause();
-      videoEl.src = ch.url;
-      var playPromise = videoEl.play();
-      if (playPromise && playPromise.catch) {
-        playPromise.catch(function () {});
-      }
+      tryNextPlaybackMethod();
     }
 
     function closePlayerToGrid() {
@@ -345,12 +378,7 @@
       playerScreenEl.className = '';
       channelOsdEl.style.display = 'none';
       clearTimeout(window.osdTimer);
-      if (hls) {
-        hls.destroy();
-        hls = null;
-      }
-      videoEl.pause();
-      videoEl.src = '';
+      resetVideoElement();
 
       if (playingIndex >= 0) {
         focusedIndex = playingIndex;
