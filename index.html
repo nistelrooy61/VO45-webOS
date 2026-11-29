@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <title>VO45 IPTV</title>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@0.14.17/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -170,6 +171,7 @@
     var playingIndex = -1;
     var isPlaying = false;
     var hls = null;
+    var mpegtsPlayer = null;
     var attemptStep = 0;
     var lastErrorDetail = '';
 
@@ -288,6 +290,15 @@
         hls.destroy();
         hls = null;
       }
+      if (mpegtsPlayer) {
+        try {
+          mpegtsPlayer.pause();
+          mpegtsPlayer.unload();
+          mpegtsPlayer.detachMediaElement();
+          mpegtsPlayer.destroy();
+        } catch (e) {}
+        mpegtsPlayer = null;
+      }
       videoEl.pause();
       videoEl.removeAttribute('src');
       videoEl.load();
@@ -306,18 +317,18 @@
       }
     }
 
-    function playWithHlsJs(url, name) {
+    function playWithHlsJs(url, name, label) {
       if (typeof Hls === 'undefined' || !Hls.isSupported()) {
         lastErrorDetail = 'HLS.js desteklenmiyor';
         tryNextPlaybackMethod();
         return;
       }
       resetVideoElement();
-      showChannelOSD(name, 'Bağlanıyor (HLS.js)...', 0);
+      showChannelOSD(name, label, 0);
       hls = new Hls({
-        manifestLoadingTimeOut: 12000,
-        levelLoadingTimeOut: 12000,
-        fragLoadingTimeOut: 15000,
+        manifestLoadingTimeOut: 15000,
+        levelLoadingTimeOut: 15000,
+        fragLoadingTimeOut: 20000,
         enableWorker: false
       });
       hls.loadSource(url);
@@ -328,9 +339,35 @@
       });
       hls.on(Hls.Events.ERROR, function (_, data) {
         if (data && data.fatal) {
-          lastErrorDetail = 'HLS: ' + (data.details || data.type);
+          var code = (data.response && data.response.code) ? ' HTTP ' + data.response.code : '';
+          lastErrorDetail = 'HLS: ' + (data.details || data.type) + code;
           tryNextPlaybackMethod();
         }
+      });
+    }
+
+    function playWithMpegTs(url, name) {
+      if (typeof mpegts === 'undefined' || !mpegts.getFeatureList().mseLivePlayback) {
+        tryNextPlaybackMethod();
+        return;
+      }
+      resetVideoElement();
+      showChannelOSD(name, 'Bağlanıyor (Canlı TS)...', 0);
+      mpegtsPlayer = mpegts.createPlayer({
+        type: 'mpegts',
+        isLive: true,
+        url: url
+      }, {
+        enableWorker: false,
+        liveBufferLatencyChasing: true
+      });
+      mpegtsPlayer.attachMediaElement(videoEl);
+      mpegtsPlayer.load();
+      var p = mpegtsPlayer.play();
+      if (p && p.catch) p.catch(function () {});
+      mpegtsPlayer.on(mpegts.Events.ERROR, function (errType, errDetail) {
+        lastErrorDetail = 'TS: ' + (errDetail || errType);
+        tryNextPlaybackMethod();
       });
     }
 
@@ -338,15 +375,22 @@
       if (!isPlaying || !channels[playingIndex]) return;
       var ch = channels[playingIndex];
       var tvUrl = buildTvStreamUrl(ch.url);
+      var retryUrl = tvUrl + (tvUrl.indexOf('?') !== -1 ? '&' : '?') + '_r=' + new Date().getTime();
       attemptStep++;
 
       if (attemptStep === 1) {
-        // 1. Adım: LG webOS donanım oynatıcısına doğrudan HLS m3u8 ver
+        // 1. Adım: LG webOS donanım oynatıcısı
         showChannelOSD(ch.name, 'Bağlanıyor (TV Donanım)...', 0);
         playDirectSrc(tvUrl);
       } else if (attemptStep === 2) {
-        // 2. Adım: ES5 hls.js (WebWorker kapalı - eski webOS uyumlu)
-        playWithHlsJs(tvUrl, ch.name);
+        // 2. Adım: ES5 hls.js (M3U8 yayınlar için)
+        playWithHlsJs(tvUrl, ch.name, 'Bağlanıyor (HLS.js)...');
+      } else if (attemptStep === 3) {
+        // 3. Adım: Ham MPEG-TS motoru (M3U8 olmayan doğrudan .ts yayınlar için)
+        playWithMpegTs(retryUrl, ch.name);
+      } else if (attemptStep === 4) {
+        // 4. Adım: Anlık sunucu/imza yenileme için 1 kez daha HLS tekrar dene
+        playWithHlsJs(retryUrl, ch.name, 'Yeniden bağlanıyor...');
       } else {
         showChannelOSD(ch.name, 'Yayın açılamadı (' + (lastErrorDetail || 'Bilinmeyen hata') + ')', 0);
       }
