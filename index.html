@@ -3,7 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <title>VO45 IPTV</title>
-  <!-- Eski webOS Chromium uyumlu ES5 hls.js surumu -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@0.14.17/dist/hls.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -172,6 +171,7 @@
     var isPlaying = false;
     var hls = null;
     var attemptStep = 0;
+    var lastErrorDetail = '';
 
     var gridEl = document.getElementById('grid');
     var statusEl = document.getElementById('status');
@@ -290,46 +290,45 @@
       }
       videoEl.pause();
       videoEl.removeAttribute('src');
-      while (videoEl.firstChild) {
-        videoEl.removeChild(videoEl.firstChild);
-      }
       videoEl.load();
     }
 
-    function playWithSourceTag(url, mimeType) {
+    function playDirectSrc(url) {
       resetVideoElement();
-      var source = document.createElement('source');
-      source.src = url;
-      if (mimeType) {
-        source.type = mimeType;
-      }
-      videoEl.appendChild(source);
-      videoEl.load();
+      videoEl.src = url;
       var p = videoEl.play();
       if (p && p.catch) {
-        p.catch(function () {});
+        p.catch(function (err) {
+          if (err && err.name !== 'AbortError') {
+            lastErrorDetail = err.message || 'Play engellendi';
+          }
+        });
       }
     }
 
     function playWithHlsJs(url, name) {
       if (typeof Hls === 'undefined' || !Hls.isSupported()) {
+        lastErrorDetail = 'HLS.js desteklenmiyor';
         tryNextPlaybackMethod();
         return;
       }
       resetVideoElement();
-      showChannelOSD(name, 'Bağlanıyor (Proxy HLS)...', 0);
+      showChannelOSD(name, 'Bağlanıyor (HLS.js)...', 0);
       hls = new Hls({
         manifestLoadingTimeOut: 12000,
         levelLoadingTimeOut: 12000,
-        fragLoadingTimeOut: 15000
+        fragLoadingTimeOut: 15000,
+        enableWorker: false
       });
       hls.loadSource(url);
       hls.attachMedia(videoEl);
       hls.on(Hls.Events.MANIFEST_PARSED, function () {
-        videoEl.play();
+        var p = videoEl.play();
+        if (p && p.catch) p.catch(function () {});
       });
       hls.on(Hls.Events.ERROR, function (_, data) {
         if (data && data.fatal) {
+          lastErrorDetail = 'HLS: ' + (data.details || data.type);
           tryNextPlaybackMethod();
         }
       });
@@ -342,19 +341,14 @@
       attemptStep++;
 
       if (attemptStep === 1) {
-        // 1. Adım: Worker tv=1 proxy M3U8 + hls.js
-        playWithHlsJs(tvUrl, ch.name);
+        // 1. Adım: LG webOS donanım oynatıcısına doğrudan HLS m3u8 ver
+        showChannelOSD(ch.name, 'Bağlanıyor (TV Donanım)...', 0);
+        playDirectSrc(tvUrl);
       } else if (attemptStep === 2) {
-        // 2. Adım: LG webOS dahili oynatıcı (HLS)
-        showChannelOSD(ch.name, 'Bağlanıyor (Dahili HLS)...', 0);
-        playWithSourceTag(tvUrl, 'application/x-mpegURL');
-      } else if (attemptStep === 3) {
-        // 3. Adım: LG webOS dahili oynatıcı (Ham TS)
-        showChannelOSD(ch.name, 'Bağlanıyor (Dahili TS)...', 0);
-        playWithSourceTag(tvUrl, 'video/mp2t');
+        // 2. Adım: ES5 hls.js (WebWorker kapalı - eski webOS uyumlu)
+        playWithHlsJs(tvUrl, ch.name);
       } else {
-        var code = videoEl.error ? videoEl.error.code : '?';
-        showChannelOSD(ch.name, 'Yayın açılamadı (Kod: ' + code + ')', 0);
+        showChannelOSD(ch.name, 'Yayın açılamadı (' + (lastErrorDetail || 'Bilinmeyen hata') + ')', 0);
       }
     }
 
@@ -365,10 +359,13 @@
     });
 
     videoEl.addEventListener('error', function () {
-      if (attemptStep > 1) {
+      if (!isPlaying) return;
+      var code = videoEl.error ? videoEl.error.code : 0;
+      lastErrorDetail = 'Video Kodu: ' + code;
+      if (attemptStep === 1) {
         tryNextPlaybackMethod();
       }
-    }, true);
+    });
 
     function openChannel(idx) {
       var ch = channels[idx];
@@ -377,6 +374,7 @@
       playingIndex = idx;
       isPlaying = true;
       attemptStep = 0;
+      lastErrorDetail = '';
       playerScreenEl.className = 'active';
       tryNextPlaybackMethod();
     }
