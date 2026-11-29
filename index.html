@@ -3,114 +3,173 @@
 <head>
   <meta charset="UTF-8" />
   <title>VO45 IPTV</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { width: 100%; height: 100%; background: #000; color: #fff; font-family: sans-serif; overflow: hidden; }
-    #sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 520px; background: rgba(15, 18, 26, 0.95); border-right: 1px solid #222; display: flex; display: -webkit-flex; flex-direction: column; -webkit-flex-direction: column; z-index: 20; }
-    #sidebar.hidden { display: none; }
-    #header { padding: 26px; font-size: 34px; font-weight: bold; border-bottom: 1px solid #222; }
-    #header span.vo { color: #facc15; }
-    #header span.num { color: #ef4444; }
-    #list { flex: 1; -webkit-flex: 1; overflow-y: auto; padding: 14px; }
-    .item { display: flex; display: -webkit-flex; align-items: center; -webkit-align-items: center; padding: 16px 18px; margin-bottom: 8px; border-radius: 10px; background: #151923; font-size: 24px; cursor: pointer; }
-    .item.active { background: #2563eb; font-weight: bold; }
-    .item img { width: 46px; height: 46px; object-fit: contain; margin-right: 16px; background: #000; border-radius: 6px; }
-    .status-msg { padding: 20px; color: #9ca3af; font-size: 22px; }
-    #player-wrap { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 1; }
-    video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: fill; background: #000; }
-    #osd { position: fixed; top: 40px; right: 44px; width: 280px; height: 280px; background: rgba(11, 13, 18, 0.92); border: 2px solid #374151; padding: 20px; border-radius: 20px; font-size: 34px; font-weight: bold; color: #f9fafb; z-index: 30; line-height: 1.25; text-align: center; display: flex; display: -webkit-flex; flex-direction: column; -webkit-flex-direction: column; align-items: center; -webkit-align-items: center; justify-content: center; -webkit-justify-content: center; word-wrap: break-word; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75); }
-    #osd img { width: 76px; height: 76px; object-fit: contain; margin-bottom: 14px; border-radius: 10px; background: #000; }
-    #osd .osd-name { font-size: 36px; line-height: 1.2; color: #fff; }
-    #osd .osd-sub { font-size: 20px; color: #9ca3af; margin-top: 10px; font-weight: normal; }
-    #num-box { position: fixed; top: 340px; right: 44px; width: 280px; text-align: center; background: rgba(15, 18, 26, 0.94); border: 2px solid #facc15; color: #facc15; font-size: 48px; font-weight: bold; padding: 14px 20px; border-radius: 14px; z-index: 40; display: none; letter-spacing: 3px; }
+    body {
+      background: #111317;
+      color: #f3f4f6;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Üst Bilgi Çubuğu */
+    #topbar {
+      height: 64px;
+      padding: 0 28px;
+      background: #16181d;
+      border-bottom: 1px solid #262932;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #brand { font-size: 24px; font-weight: 800; letter-spacing: 0.5px; }
+    #brand .vo { color: #facc15; }
+    #brand .num { color: #ef4444; }
+    #status { font-size: 15px; color: #9ca3af; }
+    #status span { color: #e5e7eb; font-weight: 600; }
+
+    /* 5 Sütunlu Yalın Kanal Izgarası */
+    #grid-container {
+      height: calc(100vh - 64px);
+      overflow-y: auto;
+      padding: 22px 28px 40px 28px;
+    }
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 16px;
+    }
+    .card {
+      background: #1c1e24;
+      border: 2px solid #272a33;
+      border-radius: 10px;
+      min-height: 104px;
+      padding: 18px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+    }
+    .card.focused {
+      background: #232730;
+      border-color: #facc15;
+      transform: scale(1.03);
+      box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.25), 0 10px 24px rgba(0, 0, 0, 0.6);
+      z-index: 2;
+    }
+    .card-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .card.focused .card-title {
+      color: #facc15;
+    }
+
+    /* Tam Ekran Video Oynatıcı */
+    #player-screen {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: none;
+      z-index: 50;
+    }
+    #player-screen.active {
+      display: block;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    /* Sağ Üst Köşe Kanal Bilgi Kutusu */
+    #channel-osd {
+      position: absolute;
+      top: 32px;
+      right: 36px;
+      background: rgba(17, 19, 23, 0.88);
+      border: 2px solid #facc15;
+      color: #ffffff;
+      padding: 16px 26px;
+      border-radius: 10px;
+      font-size: 26px;
+      font-weight: 700;
+      display: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Bildirim Çubuğu */
+    #toast {
+      position: fixed;
+      bottom: 28px;
+      right: 36px;
+      background: #1f2937;
+      border-left: 4px solid #facc15;
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 6px;
+      font-size: 16px;
+      display: none;
+      z-index: 100;
+    }
   </style>
 </head>
 <body>
-  <div id="sidebar">
-    <div id="header"><span class="vo">VO</span><span class="num">45</span> IPTV</div>
-    <div id="list"><div class="status-msg">Kanal listesi yükleniyor...</div></div>
+
+  <!-- Ana Kanal Izgara Ekranı -->
+  <div id="topbar">
+    <div id="brand"><span class="vo">VO</span><span class="num">45</span> IPTV</div>
+    <div id="status">Liste yükleniyor...</div>
   </div>
-  <div id="player-wrap">
-    <video id="video" autoplay playsinline></video>
-    <div id="osd">Başlatılıyor...</div>
-    <div id="num-box"></div>
+
+  <div id="grid-container">
+    <div id="grid"></div>
   </div>
+
+  <!-- Tam Ekran Oynatıcı -->
+  <div id="player-screen">
+    <video id="video" playsinline></video>
+    <div id="channel-osd"></div>
+  </div>
+
+  <div id="toast"></div>
 
   <script>
-    var osdEl = document.getElementById('osd');
-    var numBoxEl = document.getElementById('num-box');
+    const REMOTE_M3U_URL = 'https://raw.githubusercontent.com/nistelrooy61/VO45-webOS/main/playlist.m3u';
+    const FALLBACK_M3U_URL = 'playlist.m3u';
+    const COLS = 5;
 
-    function showOSD(text, autoHide, chObj) {
-      if (chObj) {
-        var logoPart = chObj.logo ? '<img src="' + chObj.logo + '" onerror="this.style.display=\'none\'">' : '';
-        var subPart = text ? '<div class="osd-sub">' + text + '</div>' : '';
-        osdEl.innerHTML = logoPart +
-          '<div class="osd-name">' + chObj.name + '</div>' +
-          subPart;
-      } else {
-        osdEl.textContent = text;
-      }
-      osdEl.style.display = 'flex';
-      osdEl.style.display = '-webkit-flex';
-      clearTimeout(window.osdTimer);
-      if (autoHide) {
-        window.osdTimer = setTimeout(function() {
-          osdEl.style.display = 'none';
-        }, 4000);
-      }
-    }
+    let channels = [];
+    let focusedIndex = 0;
+    let playingIndex = -1;
+    let isPlaying = false;
+    let hls = null;
 
-    var REMOTE_M3U_URL = 'https://raw.githubusercontent.com/nistelrooy61/VO45-webOS/main/playlist.m3u';
-    var LOCAL_M3U_URL = 'playlist.m3u';
-    var TV_WORKER_HOST = 'http://vo45tv.dpdns.org';
-    var channels = [];
-    var selectedIndex = 0;
-    var playingIndex = -1;
-    var currentMode = 'ts';
-    var currentTargetUrl = '';
-    var retryCount = 0;
-    var digitBuffer = '';
-    var digitTimer = null;
-    var connectTimer = null;
-    var frameCheckTimer = null;
-    var streamStarted = false;
-
-    var listEl = document.getElementById('list');
-    var sidebarEl = document.getElementById('sidebar');
-    var videoEl = document.getElementById('video');
-
-    function trimStr(str) {
-      return str.replace(/^\s+|\s+$/g, '');
-    }
-
-    function extractTargetParam(rawUrl) {
-      var m = rawUrl.match(/[?&]url=([^&]+)/);
-      if (m) return decodeURIComponent(m[1]);
-      return rawUrl;
-    }
-
-    function buildTvUrl(rawUrl, ext) {
-      if (rawUrl.indexOf('workers.dev') !== -1 || rawUrl.indexOf('vo45tv.dpdns.org') !== -1 || rawUrl.indexOf('vavoo.to') !== -1 || rawUrl.indexOf('kool.to') !== -1) {
-        var target = extractTargetParam(rawUrl);
-        return TV_WORKER_HOST + '/live.' + ext + '?url=' + encodeURIComponent(target);
-      }
-      return rawUrl;
-    }
+    const gridEl = document.getElementById('grid');
+    const statusEl = document.getElementById('status');
+    const playerScreenEl = document.getElementById('player-screen');
+    const videoEl = document.getElementById('video');
+    const channelOsdEl = document.getElementById('channel-osd');
+    const toastEl = document.getElementById('toast');
 
     function parseM3U(text) {
-      var lines = text.split(/\r?\n/);
-      var result = [];
-      var current = null;
-      for (var i = 0; i < lines.length; i++) {
-        var trimmed = trimStr(lines[i]);
-        if (trimmed.indexOf('#EXTINF:') === 0) {
-          var logoMatch = trimmed.match(/tvg-logo="([^"]*)"/);
-          var nameParts = trimmed.split(',');
-          current = {
-            name: trimStr(nameParts[nameParts.length - 1]),
-            logo: logoMatch ? logoMatch[1] : ''
-          };
-        } else if (trimmed && trimmed.indexOf('#') !== 0 && current) {
+      const lines = text.split(/\r?\n/);
+      const result = [];
+      let current = null;
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('#EXTINF:')) {
+          const nameParts = trimmed.split(',');
+          const rawName = nameParts[nameParts.length - 1].trim();
+          current = { name: rawName };
+        } else if (trimmed && !trimmed.startsWith('#') && current) {
           current.url = trimmed;
           result.push(current);
           current = null;
@@ -119,248 +178,197 @@
       return result;
     }
 
-    function renderList() {
-      listEl.innerHTML = '';
-      if (!channels.length) {
-        listEl.innerHTML = '<div class="status-msg">Kanal bulunamadı.</div>';
-        return;
+    function renderGrid() {
+      gridEl.innerHTML = '';
+      channels.forEach((ch, idx) => {
+        const card = document.createElement('div');
+        card.className = 'card' + (idx === focusedIndex ? ' focused' : '');
+        card.innerHTML = `<div class="card-title">${ch.name}</div>`;
+        card.addEventListener('click', () => {
+          focusedIndex = idx;
+          updateFocus();
+          openChannel(idx);
+        });
+        gridEl.appendChild(card);
+      });
+      scrollFocusedIntoView();
+    }
+
+    function updateFocus() {
+      const cards = gridEl.children;
+      for (let i = 0; i < cards.length; i++) {
+        cards[i].classList.toggle('focused', i === focusedIndex);
       }
-      for (var i = 0; i < channels.length; i++) {
-        (function(idx) {
-          var ch = channels[idx];
-          var div = document.createElement('div');
-          div.className = 'item' + (idx === selectedIndex ? ' active' : '');
-          var logoHtml = ch.logo ? '<img src="' + ch.logo + '" onerror="this.style.display=\'none\'">' : '';
-          div.innerHTML = logoHtml + '<span>' + (idx + 1) + '. ' + ch.name + '</span>';
-          div.onclick = function() {
-            selectedIndex = idx;
-            renderList();
-            playChannel(idx, true);
-            sidebarEl.className = 'hidden';
-          };
-          listEl.appendChild(div);
-        })(i);
-      }
-      var activeEl = listEl.children[selectedIndex];
-      if (activeEl && activeEl.scrollIntoView) {
-        activeEl.scrollIntoView(false);
+      scrollFocusedIntoView();
+    }
+
+    function scrollFocusedIntoView() {
+      const activeCard = gridEl.children[focusedIndex];
+      if (activeCard) {
+        activeCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
     }
 
-    function hasVideoFrame() {
-      return videoEl.videoWidth > 0 || videoEl.readyState >= 2 || videoEl.currentTime > 0;
+    function showChannelOSD(name) {
+      channelOsdEl.textContent = name;
+      channelOsdEl.style.display = 'block';
+      clearTimeout(window.osdTimer);
+      window.osdTimer = setTimeout(() => {
+        channelOsdEl.style.display = 'none';
+      }, 4000);
     }
 
-    function markStreamPlaying() {
-      if (streamStarted) return;
-      streamStarted = true;
-      clearTimeout(connectTimer);
-      clearInterval(frameCheckTimer);
-      retryCount = 0;
-      var ch = channels[playingIndex];
-      showOSD('', true, ch);
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.style.display = 'block';
+      clearTimeout(window.toastTimer);
+      window.toastTimer = setTimeout(() => {
+        toastEl.style.display = 'none';
+      }, 3000);
     }
 
-    function handleStreamFailure(code) {
-      if (streamStarted || hasVideoFrame()) {
-        markStreamPlaying();
-        return;
+    function openChannel(idx) {
+      const ch = channels[idx];
+      if (!ch) return;
+
+      playingIndex = idx;
+      isPlaying = true;
+      playerScreenEl.classList.add('active');
+      showChannelOSD(ch.name);
+
+      if (hls) {
+        hls.destroy();
+        hls = null;
       }
-      clearTimeout(connectTimer);
-      clearInterval(frameCheckTimer);
-      var ch = channels[playingIndex];
 
-      if (currentMode === 'ts') {
-        currentMode = 'm3u8';
-        var m3uUrl = buildTvUrl(currentTargetUrl, 'm3u8');
-        showOSD('HLS deneniyor...', true, ch);
-        startStream(m3uUrl, 'application/vnd.apple.mpegurl');
-      } else if (retryCount < 1) {
-        retryCount++;
-        showOSD('Yeniden bağlanıyor...', true, ch);
-        setTimeout(function() {
-          playChannel(playingIndex, false);
-        }, 1500);
+      if (Hls.isSupported()) {
+        hls = new Hls();
+        hls.loadSource(ch.url);
+        hls.attachMedia(videoEl);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => videoEl.play().catch(() => {}));
+        hls.on(Hls.Events.ERROR, (_, data) => {
+          if (data.fatal) {
+            videoEl.src = ch.url;
+            videoEl.play().catch(() => {});
+          }
+        });
       } else {
-        showOSD('Yayın açılamadı (' + code + ')', true, ch);
+        videoEl.src = ch.url;
+        videoEl.play().catch(() => {});
       }
     }
 
-    function startStream(url, mimeType) {
-      clearTimeout(connectTimer);
-      clearInterval(frameCheckTimer);
-      streamStarted = false;
+    function closePlayerToGrid() {
+      isPlaying = false;
+      playerScreenEl.classList.remove('active');
+      channelOsdEl.style.display = 'none';
+      if (hls) {
+        hls.destroy();
+        hls = null;
+      }
       videoEl.pause();
-      videoEl.innerHTML = '';
       videoEl.removeAttribute('src');
       videoEl.load();
 
-      var srcEl = document.createElement('source');
-      srcEl.src = url;
-      if (mimeType) srcEl.type = mimeType;
-      videoEl.appendChild(srcEl);
-      videoEl.load();
-
-      var p = videoEl.play();
-      if (p && typeof p.catch === 'function') p.catch(function() {});
-
-      frameCheckTimer = setInterval(function() {
-        if (hasVideoFrame()) {
-          markStreamPlaying();
-        }
-      }, 400);
-
-      connectTimer = setTimeout(function() {
-        if (!streamStarted) {
-          if (hasVideoFrame()) {
-            markStreamPlaying();
-          } else {
-            handleStreamFailure('Zaman aşımı');
-          }
-        }
-      }, 10000);
-    }
-
-    videoEl.onloadeddata = markStreamPlaying;
-    videoEl.oncanplay = markStreamPlaying;
-    videoEl.onplaying = markStreamPlaying;
-    videoEl.ontimeupdate = function() {
-      if (hasVideoFrame()) {
-        markStreamPlaying();
+      if (playingIndex >= 0) {
+        focusedIndex = playingIndex;
+        updateFocus();
       }
-    };
-
-    videoEl.onerror = function() {
-      if (streamStarted) return;
-      var code = videoEl.error ? videoEl.error.code : '?';
-      handleStreamFailure('Kod: ' + code);
-    };
-
-    function playChannel(idx, resetRetry) {
-      var ch = channels[idx];
-      if (!ch) return;
-      if (resetRetry) retryCount = 0;
-      playingIndex = idx;
-      selectedIndex = idx;
-      renderList();
-
-      currentTargetUrl = ch.url;
-      currentMode = 'ts';
-      var tsUrl = buildTvUrl(ch.url, 'ts');
-      showOSD('Bağlanıyor...', true, ch);
-      startStream(tsUrl, 'video/mp2t;mediaOption=' + encodeURIComponent(JSON.stringify({ mediaTransportType: 'RAW' })));
     }
 
-    function stepChannel(delta) {
+    async function loadPlaylist(showNotification = false) {
+      statusEl.innerHTML = 'Liste güncelleniyor...';
+      try {
+        const res = await fetch(`${REMOTE_M3U_URL}?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const txt = await res.text();
+        channels = parseM3U(txt);
+        statusEl.innerHTML = `<span>${channels.length} Kanal</span> • [OK] İzle • [0] Liste Yenile`;
+      } catch (e) {
+        const res = await fetch(FALLBACK_M3U_URL);
+        const txt = await res.text();
+        channels = parseM3U(txt);
+        statusEl.innerHTML = `<span>${channels.length} Kanal (Yedek)</span> • [OK] İzle • [0] Liste Yenile`;
+      }
+
+      if (focusedIndex >= channels.length) focusedIndex = 0;
+      renderGrid();
+      if (showNotification) {
+        showToast(`Liste güncellendi (${channels.length} kanal)`);
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const code = e.keyCode;
+
+      if (code === 48 || code === 406) { // 0 veya Mavi tuş
+        loadPlaylist(true);
+        return;
+      }
+
       if (!channels.length) return;
-      var base = (playingIndex >= 0) ? playingIndex : selectedIndex;
-      var next = (base + delta + channels.length) % channels.length;
-      playChannel(next, true);
-    }
 
-    function commitDigitJump() {
-      clearTimeout(digitTimer);
-      numBoxEl.style.display = 'none';
-      if (!digitBuffer) return;
-      var num = parseInt(digitBuffer, 10);
-      digitBuffer = '';
-      if (num >= 1 && num <= channels.length) {
-        playChannel(num - 1, true);
-        sidebarEl.className = 'hidden';
-      } else {
-        showOSD('Geçersiz kanal: ' + num, true);
-      }
-    }
-
-    function handleDigit(digit) {
-      if (digitBuffer.length >= 4) digitBuffer = '';
-      digitBuffer += digit;
-      numBoxEl.textContent = digitBuffer;
-      numBoxEl.style.display = 'block';
-      clearTimeout(digitTimer);
-      digitTimer = setTimeout(commitDigitJump, 1500);
-    }
-
-    function loadPlaylist(url, isFallback) {
-      var xhr = new XMLHttpRequest();
-      xhr.open('GET', url + (url.indexOf('http') === 0 ? '?t=' + new Date().getTime() : ''), true);
-      xhr.onreadystatechange = function() {
-        if (xhr.readyState === 4) {
-          if ((xhr.status >= 200 && xhr.status < 300) || (xhr.status === 0 && xhr.responseText)) {
-            channels = parseM3U(xhr.responseText);
-            renderList();
-            if (channels.length) {
-              playChannel(0, true);
-            }
-          } else if (!isFallback) {
-            loadPlaylist(LOCAL_M3U_URL, true);
-          }
+      // TAM EKRAN OYNATICI MODU
+      if (isPlaying) {
+        if (code === 38 || code === 427) { // Yukarı veya CH+
+          e.preventDefault();
+          const nextIdx = (playingIndex - 1 + channels.length) % channels.length;
+          openChannel(nextIdx);
+        } else if (code === 40 || code === 428) { // Aşağı veya CH-
+          e.preventDefault();
+          const nextIdx = (playingIndex + 1) % channels.length;
+          openChannel(nextIdx);
+        } else if (code === 461 || code === 27 || code === 8) { // Geri (Back)
+          e.preventDefault();
+          closePlayerToGrid();
+        } else if (code === 13) { // OK tuşu
+          showChannelOSD(channels[playingIndex].name);
         }
-      };
-      xhr.onerror = function() {
-        if (!isFallback) loadPlaylist(LOCAL_M3U_URL, true);
-      };
-      xhr.send();
-    }
-
-    document.addEventListener('keydown', function(e) {
-      var code = e.keyCode || e.which;
-      if (!channels.length) return;
-      var isMenuHidden = (sidebarEl.className === 'hidden');
-
-      if (code >= 48 && code <= 57) {
-        handleDigit(String(code - 48));
         return;
       }
 
-      if (code === 33) {
-        stepChannel(1);
-        return;
-      }
-      if (code === 34) {
-        stepChannel(-1);
-        return;
-      }
-
-      if (code === 38) {
-        if (isMenuHidden) {
-          stepChannel(1);
+      // 5 SÜTUNLU YALIN LİSTE MODU
+      if (code === 39) { // Sağ
+        e.preventDefault();
+        if (focusedIndex + 1 < channels.length) {
+          focusedIndex++;
+          updateFocus();
+        }
+      } else if (code === 37) { // Sol
+        e.preventDefault();
+        if (focusedIndex - 1 >= 0) {
+          focusedIndex--;
+          updateFocus();
+        }
+      } else if (code === 40) { // Aşağı
+        e.preventDefault();
+        if (focusedIndex + COLS < channels.length) {
+          focusedIndex += COLS;
         } else {
-          selectedIndex = (selectedIndex - 1 + channels.length) % channels.length;
-          renderList();
+          focusedIndex = channels.length - 1;
         }
-        return;
-      }
-      if (code === 40) {
-        if (isMenuHidden) {
-          stepChannel(-1);
+        updateFocus();
+      } else if (code === 38) { // Yukarı
+        e.preventDefault();
+        if (focusedIndex - COLS >= 0) {
+          focusedIndex -= COLS;
         } else {
-          selectedIndex = (selectedIndex + 1) % channels.length;
-          renderList();
+          focusedIndex = 0;
         }
-        return;
-      }
-
-      if (code === 13) {
-        if (digitBuffer) {
-          commitDigitJump();
-        } else if (isMenuHidden) {
-          sidebarEl.className = '';
-          renderList();
+        updateFocus();
+      } else if (code === 13) { // OK
+        e.preventDefault();
+        openChannel(focusedIndex);
+      } else if (code === 461 || code === 27) { // Geri -> Uygulamadan çık
+        if (window.webOS && window.webOS.platformBack) {
+          window.webOS.platformBack();
         } else {
-          playChannel(selectedIndex, true);
-          sidebarEl.className = 'hidden';
+          window.close();
         }
-        return;
-      }
-
-      if (code === 37 || code === 39 || code === 461 || code === 27) {
-        sidebarEl.className = isMenuHidden ? '' : 'hidden';
-        if (!isMenuHidden) renderList();
       }
     });
 
-    loadPlaylist(REMOTE_M3U_URL, false);
+    loadPlaylist(false);
   </script>
 </body>
 </html>
