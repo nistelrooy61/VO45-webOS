@@ -221,6 +221,14 @@
       return result;
     }
 
+    function buildTvStreamUrl(rawUrl) {
+      if (!rawUrl) return rawUrl;
+      if (rawUrl.indexOf('vavoo-resolver') !== -1 && rawUrl.indexOf('tv=1') === -1) {
+        return rawUrl + (rawUrl.indexOf('?') !== -1 ? '&' : '?') + 'tv=1';
+      }
+      return rawUrl;
+    }
+
     function renderGrid() {
       gridEl.innerHTML = '';
       for (var i = 0; i < channels.length; i++) {
@@ -288,7 +296,6 @@
       videoEl.load();
     }
 
-    // webOS GStreamer motoruna explicit MIME type vererek oynat
     function playWithSourceTag(url, mimeType) {
       resetVideoElement();
       var source = document.createElement('source');
@@ -306,13 +313,16 @@
 
     function playWithHlsJs(url, name) {
       if (typeof Hls === 'undefined' || !Hls.isSupported()) {
-        var errCode = videoEl.error ? videoEl.error.code : 'MSE yok';
-        showChannelOSD(name, 'Yayın açılamadı (Kod: ' + errCode + ')', 0);
+        tryNextPlaybackMethod();
         return;
       }
       resetVideoElement();
-      showChannelOSD(name, 'HLS motoru deneniyor...', 0);
-      hls = new Hls();
+      showChannelOSD(name, 'Bağlanıyor (Proxy HLS)...', 0);
+      hls = new Hls({
+        manifestLoadingTimeOut: 12000,
+        levelLoadingTimeOut: 12000,
+        fragLoadingTimeOut: 15000
+      });
       hls.loadSource(url);
       hls.attachMedia(videoEl);
       hls.on(Hls.Events.MANIFEST_PARSED, function () {
@@ -320,7 +330,7 @@
       });
       hls.on(Hls.Events.ERROR, function (_, data) {
         if (data && data.fatal) {
-          showChannelOSD(name, 'Akış hatası: ' + (data.details || 'Bağlantı kesildi'), 0);
+          tryNextPlaybackMethod();
         }
       });
     }
@@ -328,27 +338,23 @@
     function tryNextPlaybackMethod() {
       if (!isPlaying || !channels[playingIndex]) return;
       var ch = channels[playingIndex];
-      var httpUrl = ch.url.replace(/^https:\/\//i, 'http://');
+      var tvUrl = buildTvStreamUrl(ch.url);
       attemptStep++;
 
       if (attemptStep === 1) {
-        // 1. Adım: MPEG-TS MIME tipi ile (Vavoo akışları için)
-        showChannelOSD(ch.name, 'Bağlanıyor (TS)...', 0);
-        playWithSourceTag(ch.url, 'video/mp2t');
+        // 1. Adım: Worker tv=1 proxy M3U8 + hls.js
+        playWithHlsJs(tvUrl, ch.name);
       } else if (attemptStep === 2) {
-        // 2. Adım: HLS M3U8 MIME tipi ile
-        showChannelOSD(ch.name, 'Bağlanıyor (HLS)...', 0);
-        playWithSourceTag(ch.url, 'application/x-mpegURL');
-      } else if (attemptStep === 3 && httpUrl !== ch.url) {
-        // 3. Adım: Eski TV sertifika hatasına karşı HTTP + TS
-        showChannelOSD(ch.name, 'Bağlanıyor (HTTP)...', 0);
-        playWithSourceTag(httpUrl, 'video/mp2t');
-      } else if (attemptStep === 4) {
-        // 4. Adım: ES5 hls.js motoru
-        playWithHlsJs(ch.url, ch.name);
+        // 2. Adım: LG webOS dahili oynatıcı (HLS)
+        showChannelOSD(ch.name, 'Bağlanıyor (Dahili HLS)...', 0);
+        playWithSourceTag(tvUrl, 'application/x-mpegURL');
+      } else if (attemptStep === 3) {
+        // 3. Adım: LG webOS dahili oynatıcı (Ham TS)
+        showChannelOSD(ch.name, 'Bağlanıyor (Dahili TS)...', 0);
+        playWithSourceTag(tvUrl, 'video/mp2t');
       } else {
         var code = videoEl.error ? videoEl.error.code : '?';
-        showChannelOSD(ch.name, 'Yayın açılamadı (Hata Kodu: ' + code + ')', 0);
+        showChannelOSD(ch.name, 'Yayın açılamadı (Kod: ' + code + ')', 0);
       }
     }
 
@@ -359,7 +365,9 @@
     });
 
     videoEl.addEventListener('error', function () {
-      tryNextPlaybackMethod();
+      if (attemptStep > 1) {
+        tryNextPlaybackMethod();
+      }
     }, true);
 
     function openChannel(idx) {
