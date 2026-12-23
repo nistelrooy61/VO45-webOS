@@ -1,18 +1,177 @@
 * { box-sizing: border-box; }
-body { margin: 0; background: #101216; color: #f1f5f9; font-family: sans-serif; }
-.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px; background: #181c24; }
-.bar h1 { margin: 0; font-size: 20px; }
-.controls { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
-input[type="text"] { flex: 1; min-width: 220px; padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #fff; }
-button, .file-btn { padding: 10px 14px; border-radius: 6px; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
-button.danger { background: #b91c1c; }
-.status { padding: 10px 16px; color: #94a3b8; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; padding: 0 16px 20px; }
-.card { text-align: left; background: #1e2430; border: 2px solid transparent; padding: 14px; }
-.card:focus { border-color: #38bdf8; outline: none; }
-.grp { font-size: 12px; color: #94a3b8; margin-top: 4px; }
-.player-view { padding: 16px; }
-.player-top { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
-video { width: 100%; max-height: 75vh; background: #000; }
-.error { color: #f87171; margin-top: 8px; }
-.hidden { display: none; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: #0c1017;
+  color: #f8fafc;
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px 40px;
+  background: #141b26;
+  border-bottom: 2px solid #243044;
+}
+
+.brand {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #38bdf8;
+}
+
+.status {
+  font-size: 22px;
+  color: #cbd5e1;
+}
+
+.center-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px;
+  gap: 32px;
+}
+
+.loader-card {
+  width: 100%;
+  max-width: 980px;
+  background: #172030;
+  border: 2px solid #2c3b55;
+  border-radius: 20px;
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.card-title {
+  font-size: 30px;
+  font-weight: 700;
+  text-align: center;
+  color: #f1f5f9;
+}
+
+.url-input {
+  width: 100%;
+  font-size: 26px;
+  padding: 20px 24px;
+  border-radius: 14px;
+  border: 3px solid #3b4f70;
+  background: #0b111a;
+  color: #ffffff;
+}
+
+.url-input::placeholder {
+  color: #94a3b8;
+}
+
+.action-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 700;
+  padding: 20px 24px;
+  border-radius: 14px;
+  border: 3px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  text-align: center;
+}
+
+.btn.primary { background: #2563eb; color: #ffffff; }
+.btn.secondary { background: #0f766e; color: #ffffff; }
+.btn.danger { background: #b91c1c; color: #ffffff; }
+
+.grid {
+  width: 100%;
+  max-width: 1400px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.card {
+  text-align: left;
+  background: #1a2436;
+  border: 3px solid #2c3b55;
+  border-radius: 16px;
+  padding: 22px;
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.card .name {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.card .grp {
+  font-size: 18px;
+  color: #94a3b8;
+  margin-top: 8px;
+}
+
+.focusable:focus,
+.focusable.tv-focused {
+  outline: none;
+  border-color: #facc15 !important;
+  box-shadow: 0 0 0 5px rgba(250, 204, 21, 0.35);
+  transform: scale(1.02);
+}
+
+.player-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 40px;
+  gap: 18px;
+}
+
+.player-top {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.now-playing {
+  font-size: 30px;
+  font-weight: 700;
+}
+
+video {
+  width: 100%;
+  height: 74vh;
+  background: #000000;
+  border-radius: 14px;
+}
+
+.error {
+  font-size: 24px;
+  color: #f87171;
+}
+
+.hidden {
+  display: none !important;
+}

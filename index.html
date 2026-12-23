@@ -8,34 +8,44 @@
   <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 </head>
 <body>
-  <header class="bar">
-    <h1>VO45 IPTV</h1>
-    <div class="controls">
-      <input id="m3uUrl" type="text" placeholder="M3U / M3U8 URL girin..." />
-      <button id="loadUrlBtn">URL Yükle</button>
-      <label class="file-btn">
-        Dosya Seç
-        <input id="m3uFile" type="file" accept=".m3u,.m3u8,text/plain" hidden />
-      </label>
-      <button id="clearBtn" class="danger">Temizle</button>
-    </div>
-  </header>
-
-  <main class="layout">
-    <section id="listView" class="list-view">
+  <div class="app">
+    <header class="top-bar">
+      <div class="brand">VO45 IPTV</div>
       <div id="status" class="status">Liste boş. URL girin veya M3U dosyası yükleyin.</div>
+    </header>
+
+    <section id="listView" class="center-stage">
+      <div class="loader-card" role="region" aria-label="Liste Yükleme">
+        <div class="card-title">M3U Listesi Yükle</div>
+        <input
+          id="m3uUrl"
+          class="focusable url-input"
+          type="text"
+          tabindex="0"
+          placeholder="M3U / M3U8 URL yapıştırın..."
+        />
+        <div class="action-row">
+          <button id="loadUrlBtn" class="focusable btn primary" tabindex="0">URL Yükle</button>
+          <label id="fileLabel" class="focusable btn secondary" tabindex="0" role="button">
+            Dosya Seç
+            <input id="m3uFile" type="file" accept=".m3u,.m3u8,text/plain" hidden />
+          </label>
+          <button id="clearBtn" class="focusable btn danger" tabindex="0">Temizle</button>
+        </div>
+      </div>
+
       <div id="channelGrid" class="grid"></div>
     </section>
 
     <section id="playerView" class="player-view hidden">
       <div class="player-top">
-        <button id="backBtn">← Listeye Dön</button>
-        <span id="nowPlaying"></span>
+        <button id="backBtn" class="focusable btn secondary" tabindex="0">← Listeye Dön</button>
+        <div id="nowPlaying" class="now-playing"></div>
       </div>
       <video id="video" controls autoplay playsinline></video>
       <div id="playerErr" class="error"></div>
     </section>
-  </main>
+  </div>
 
   <script src="app.js"></script>
 </body>
