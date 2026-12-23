@@ -1,5 +1,6 @@
 const STORAGE_KEY = "vo45_webos_m3u_v1";
 const PHONE_IP_KEY = "vo45_phone_ip_v1";
+const DEFAULT_PHONE_IP = "192.168.1.118";
 let channels = [];
 let hls = null;
 const el = (id) => document.getElementById(id);
@@ -31,7 +32,7 @@ function renderChannels() {
   const status = el("status");
   grid.innerHTML = "";
   if (!channels.length) {
-    status.textContent = "Liste boş. URL girin, M3U dosyası yükleyin veya telefondan çekin.";
+    status.textContent = "Liste boş. Telefondan çekiliyor veya URL girin.";
     return;
   }
   status.textContent = `${channels.length} kanal yüklendi`;
@@ -93,10 +94,9 @@ async function loadFromUrl() {
 }
 
 async function pullFromPhone() {
-  const ip = (el("phoneIp").value || "").trim();
-  if (!ip) return;
+  const ip = (el("phoneIp").value || DEFAULT_PHONE_IP).trim();
   localStorage.setItem(PHONE_IP_KEY, ip);
-  el("status").textContent = "Telefondan alınıyor...";
+  el("status").textContent = `Telefondan alınıyor (${ip})...`;
   try {
     const res = await fetch(`http://${ip}:8080/payload.json`, { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -146,8 +146,8 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-const savedIp = localStorage.getItem(PHONE_IP_KEY);
-if (savedIp) el("phoneIp").value = savedIp;
+const savedIp = localStorage.getItem(PHONE_IP_KEY) || DEFAULT_PHONE_IP;
+el("phoneIp").value = savedIp;
 
 const saved = localStorage.getItem(STORAGE_KEY);
 if (saved) {
@@ -158,4 +158,7 @@ if (saved) {
   } catch (_) {}
 }
 renderChannels();
-setTimeout(() => el("pullPhoneBtn").focus(), 150);
+setTimeout(() => {
+  el("pullPhoneBtn").focus();
+  if (!channels.length) pullFromPhone();
+}, 300);
