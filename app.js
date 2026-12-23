@@ -1,73 +1,7 @@
 const STORAGE_KEY = "vo45_webos_m3u_v1";
 let channels = [];
 let hls = null;
-let currentFocusIndex = 0;
-
 const el = (id) => document.getElementById(id);
-
-function getFocusableElements() {
-  const activeRoot = !el("playerView").classList.contains("hidden")
-    ? el("playerView")
-    : el("listView");
-  return Array.from(activeRoot.querySelectorAll(".focusable")).filter((node) => {
-    const rect = node.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
-  });
-}
-
-function setFocusIndex(idx) {
-  const items = getFocusableElements();
-  if (!items.length) return;
-  currentFocusIndex = ((idx % items.length) + items.length) % items.length;
-  items.forEach((node, i) => {
-    node.classList.toggle("tv-focused", i === currentFocusIndex);
-  });
-  const target = items[currentFocusIndex];
-  if (document.activeElement && document.activeElement !== target && document.activeElement.tagName === "INPUT") {
-    document.activeElement.blur();
-  }
-  try { target.focus({ preventScroll: true }); } catch (_) { target.focus(); }
-  target.scrollIntoView({ block: "center" });
-}
-
-function moveFocusByDirection(keyCode) {
-  const items = getFocusableElements();
-  if (!items.length) return;
-  const current = items[currentFocusIndex] || items[0];
-  const curRect = current.getBoundingClientRect();
-  const curCx = curRect.left + curRect.width / 2;
-  const curCy = curRect.top + curRect.height / 2;
-
-  let bestIdx = -1;
-  let bestScore = Infinity;
-
-  items.forEach((node, i) => {
-    if (i === currentFocusIndex) return;
-    const r = node.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    const dx = cx - curCx;
-    const dy = cy - curCy;
-
-    let valid = false;
-    let primary = 0;
-    let secondary = 0;
-
-    if (keyCode === 37) { valid = dx < -10; primary = Math.abs(dx); secondary = Math.abs(dy) * 2.5; }
-    else if (keyCode === 39) { valid = dx > 10; primary = Math.abs(dx); secondary = Math.abs(dy) * 2.5; }
-    else if (keyCode === 38) { valid = dy < -10; primary = Math.abs(dy); secondary = Math.abs(dx) * 2.5; }
-    else if (keyCode === 40) { valid = dy > 10; primary = Math.abs(dy); secondary = Math.abs(dx) * 2.5; }
-
-    if (valid && primary + secondary < bestScore) {
-      bestScore = primary + secondary;
-      bestIdx = i;
-    }
-  });
-
-  if (bestIdx !== -1) setFocusIndex(bestIdx);
-  else if (keyCode === 39 || keyCode === 40) setFocusIndex(currentFocusIndex + 1);
-  else if (keyCode === 37 || keyCode === 38) setFocusIndex(currentFocusIndex - 1);
-}
 
 function parseM3u(text) {
   const lines = text.split(/\r?\n/);
@@ -97,7 +31,6 @@ function renderChannels() {
   grid.innerHTML = "";
   if (!channels.length) {
     status.textContent = "Liste boş. URL girin veya M3U dosyası yükleyin.";
-    setFocusIndex(0);
     return;
   }
   status.textContent = `${channels.length} kanal yüklendi`;
@@ -110,7 +43,6 @@ function renderChannels() {
     card.onclick = () => openChannel(i);
     grid.appendChild(card);
   });
-  setFocusIndex(0);
 }
 
 function openChannel(index) {
@@ -120,7 +52,6 @@ function openChannel(index) {
   el("playerView").classList.remove("hidden");
   el("nowPlaying").textContent = ch.name;
   el("playerErr").textContent = "";
-
   const video = el("video");
   if (hls) { hls.destroy(); hls = null; }
   if (ch.url.includes(".m3u8") && window.Hls && window.Hls.isSupported()) {
@@ -131,7 +62,7 @@ function openChannel(index) {
     video.src = ch.url;
     video.play().catch((e) => { el("playerErr").textContent = `Oynatılamadı: ${e.message}`; });
   }
-  setFocusIndex(0);
+  setTimeout(() => el("backBtn").focus(), 50);
 }
 
 function backToList() {
@@ -142,7 +73,7 @@ function backToList() {
   if (hls) { hls.destroy(); hls = null; }
   el("playerView").classList.add("hidden");
   el("listView").classList.remove("hidden");
-  setFocusIndex(0);
+  setTimeout(() => el("loadUrlBtn").focus(), 50);
 }
 
 async function loadFromUrl() {
@@ -181,32 +112,13 @@ el("clearBtn").onclick = () => {
 };
 el("backBtn").onclick = backToList;
 
-window.addEventListener("keydown", (e) => {
+document.addEventListener("keydown", (e) => {
   const code = e.keyCode || e.which;
-  if (code === 461 || e.key === "XF86Back" || e.key === "Escape") {
-    if (!el("playerView").classList.contains("hidden")) {
-      e.preventDefault();
-      backToList();
-    }
-    return;
-  }
-  if ([37, 38, 39, 40].includes(code)) {
-    const active = document.activeElement;
-    if (active && active.tagName === "INPUT" && (code === 37 || code === 39)) return;
+  if ((code === 461 || e.key === "XF86Back" || e.key === "Escape") && !el("playerView").classList.contains("hidden")) {
     e.preventDefault();
-    moveFocusByDirection(code);
-    return;
+    backToList();
   }
-  if (code === 13) {
-    const items = getFocusableElements();
-    const target = items[currentFocusIndex];
-    if (target) {
-      e.preventDefault();
-      if (target.tagName === "INPUT") target.focus();
-      else target.click();
-    }
-  }
-}, true);
+});
 
 const saved = localStorage.getItem(STORAGE_KEY);
 if (saved) {
@@ -217,4 +129,4 @@ if (saved) {
   } catch (_) {}
 }
 renderChannels();
-setTimeout(() => setFocusIndex(0), 150);
+setTimeout(() => el("m3uUrl").focus(), 150);
