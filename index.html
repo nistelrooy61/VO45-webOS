@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VO45 IPTV</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body>
+  <header class="bar">
+    <h1>VO45 IPTV</h1>
+    <div class="controls">
+      <input id="m3uUrl" type="text" placeholder="M3U / M3U8 URL girin..." />
+      <button id="loadUrlBtn">URL Yükle</button>
+      <label class="file-btn">
+        Dosya Seç
+        <input id="m3uFile" type="file" accept=".m3u,.m3u8,text/plain" hidden />
+      </label>
+      <button id="clearBtn" class="danger">Temizle</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section id="listView" class="list-view">
+      <div id="status" class="status">Liste boş. URL girin veya M3U dosyası yükleyin.</div>
+      <div id="channelGrid" class="grid"></div>
+    </section>
+
+    <section id="playerView" class="player-view hidden">
+      <div class="player-top">
+        <button id="backBtn">← Listeye Dön</button>
+        <span id="nowPlaying"></span>
+      </div>
+      <video id="video" controls autoplay playsinline></video>
+      <div id="playerErr" class="error"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

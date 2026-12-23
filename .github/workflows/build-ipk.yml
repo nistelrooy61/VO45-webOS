@@ -1,0 +1,33 @@
+name: Build webOS IPK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ares-cli
+        run: sudo npm install -g @webosose/ares-cli
+
+      - name: Package IPK
+        run: |
+          mkdir -p dist pkg
+          cp appinfo.json index.html app.js style.css pkg/
+          [ -f icon.png ] && cp icon.png pkg/
+          [ -f largeIcon.png ] && cp largeIcon.png pkg/
+          ares-package -o dist pkg
+
+      - name: Upload IPK to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: webos-v1.1-${{ github.run_number }}
+          files: dist/*.ipk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
