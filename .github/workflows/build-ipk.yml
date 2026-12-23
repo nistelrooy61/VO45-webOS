@@ -20,8 +20,33 @@ jobs:
         run: |
           mkdir -p dist pkg
           cp appinfo.json index.html app.js style.css pkg/
-          [ -f icon.png ] && cp icon.png pkg/
-          [ -f largeIcon.png ] && cp largeIcon.png pkg/
+
+          python3 - << 'PY'
+          import os, struct, zlib
+
+          def write_png(path, w, h, rgba=(37, 99, 235, 255)):
+              def chunk(tag, data):
+                  return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+              raw = b"".join(b"\x00" + bytes(rgba) * w for _ in range(h))
+              png = (
+                  b"\x89PNG\r\n\x1a\n"
+                  + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+                  + chunk(b"IDAT", zlib.compress(raw, 9))
+                  + chunk(b"IEND", b"")
+              )
+              with open(path, "wb") as f:
+                  f.write(png)
+
+          for name, size in [("icon.png", 80), ("largeIcon.png", 130)]:
+              src = name
+              dst = os.path.join("pkg", name)
+              if os.path.isfile(src):
+                  with open(src, "rb") as rf, open(dst, "wb") as wf:
+                      wf.write(rf.read())
+              else:
+                  write_png(dst, size, size)
+          PY
+
           ares-package -o dist pkg
 
       - name: Upload IPK to Release
