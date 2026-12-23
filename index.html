@@ -11,12 +11,19 @@
   <div class="app">
     <header class="top-bar">
       <div class="brand">VO45 IPTV</div>
-      <div id="status" class="status">Liste boş. URL girin veya M3U dosyası yükleyin.</div>
+      <div id="status" class="status">Liste boş. URL girin, M3U dosyası yükleyin veya telefondan çekin.</div>
     </header>
 
     <section id="listView" class="center-stage">
       <div class="loader-card">
         <div class="card-title">M3U Listesi Yükle</div>
+        <input
+          id="phoneIp"
+          class="focusable url-input"
+          type="text"
+          tabindex="0"
+          placeholder="Telefon IP (ör. 192.168.1.50)"
+        />
         <input
           id="m3uUrl"
           class="focusable url-input"
@@ -25,7 +32,8 @@
           placeholder="M3U / M3U8 URL yapıştırın..."
         />
         <div class="action-row">
-          <button id="loadUrlBtn" type="button" class="focusable btn primary" tabindex="0">URL Yükle</button>
+          <button id="pullPhoneBtn" type="button" class="focusable btn primary" tabindex="0">Telefondan Çek</button>
+          <button id="loadUrlBtn" type="button" class="focusable btn secondary" tabindex="0">URL Yükle</button>
           <button id="fileBtn" type="button" class="focusable btn secondary" tabindex="0">Dosya Seç</button>
           <button id="clearBtn" type="button" class="focusable btn danger" tabindex="0">Temizle</button>
         </div>

@@ -1,4 +1,5 @@
 const STORAGE_KEY = "vo45_webos_m3u_v1";
+const PHONE_IP_KEY = "vo45_phone_ip_v1";
 let channels = [];
 let hls = null;
 const el = (id) => document.getElementById(id);
@@ -30,7 +31,7 @@ function renderChannels() {
   const status = el("status");
   grid.innerHTML = "";
   if (!channels.length) {
-    status.textContent = "Liste boş. URL girin veya M3U dosyası yükleyin.";
+    status.textContent = "Liste boş. URL girin, M3U dosyası yükleyin veya telefondan çekin.";
     return;
   }
   status.textContent = `${channels.length} kanal yüklendi`;
@@ -73,7 +74,7 @@ function backToList() {
   if (hls) { hls.destroy(); hls = null; }
   el("playerView").classList.add("hidden");
   el("listView").classList.remove("hidden");
-  setTimeout(() => el("loadUrlBtn").focus(), 50);
+  setTimeout(() => el("pullPhoneBtn").focus(), 50);
 }
 
 async function loadFromUrl() {
@@ -91,6 +92,30 @@ async function loadFromUrl() {
   }
 }
 
+async function pullFromPhone() {
+  const ip = (el("phoneIp").value || "").trim();
+  if (!ip) return;
+  localStorage.setItem(PHONE_IP_KEY, ip);
+  el("status").textContent = "Telefondan alınıyor...";
+  try {
+    const res = await fetch(`http://${ip}:8080/payload.json`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const payload = await res.json();
+    if (payload.m3uText && payload.m3uText.trim()) {
+      channels = parseM3u(payload.m3uText);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ url: payload.url || "", channels }));
+      renderChannels();
+    } else if (payload.url) {
+      el("m3uUrl").value = payload.url;
+      await loadFromUrl();
+    } else {
+      el("status").textContent = "Telefonda kayıtlı URL veya M3U bulunamadı.";
+    }
+  } catch (err) {
+    el("status").textContent = `Telefon bağlantısı hatası: ${err.message}`;
+  }
+}
+
 function loadFromFile(file) {
   const reader = new FileReader();
   reader.onload = () => {
@@ -101,6 +126,7 @@ function loadFromFile(file) {
   reader.readAsText(file);
 }
 
+el("pullPhoneBtn").onclick = pullFromPhone;
 el("loadUrlBtn").onclick = loadFromUrl;
 el("fileBtn").onclick = () => el("m3uFile").click();
 el("m3uFile").onchange = (e) => e.target.files[0] && loadFromFile(e.target.files[0]);
@@ -120,6 +146,9 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+const savedIp = localStorage.getItem(PHONE_IP_KEY);
+if (savedIp) el("phoneIp").value = savedIp;
+
 const saved = localStorage.getItem(STORAGE_KEY);
 if (saved) {
   try {
@@ -129,4 +158,4 @@ if (saved) {
   } catch (_) {}
 }
 renderChannels();
-setTimeout(() => el("m3uUrl").focus(), 150);
+setTimeout(() => el("pullPhoneBtn").focus(), 150);
