@@ -27,7 +27,6 @@ html, body {
 .brand {
   font-size: 36px;
   font-weight: 800;
-  letter-spacing: 0.5px;
   color: #38bdf8;
 }
 
@@ -38,9 +37,11 @@ html, body {
 
 .center-stage {
   flex: 1;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   padding: 40px;
   gap: 32px;
 }
@@ -48,6 +49,7 @@ html, body {
 .loader-card {
   width: 100%;
   max-width: 980px;
+  margin: 0 auto;
   background: #172030;
   border: 2px solid #2c3b55;
   border-radius: 20px;
@@ -75,13 +77,9 @@ html, body {
   color: #ffffff;
 }
 
-.url-input::placeholder {
-  color: #94a3b8;
-}
-
 .action-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
 }
 
@@ -95,17 +93,17 @@ html, body {
   border-radius: 14px;
   border: 3px solid transparent;
   cursor: pointer;
-  user-select: none;
-  text-align: center;
+  color: #ffffff;
 }
 
-.btn.primary { background: #2563eb; color: #ffffff; }
-.btn.secondary { background: #0f766e; color: #ffffff; }
-.btn.danger { background: #b91c1c; color: #ffffff; }
+.btn.primary { background: #2563eb; }
+.btn.secondary { background: #0f766e; }
+.btn.danger { background: #b91c1c; }
 
 .grid {
   width: 100%;
   max-width: 1400px;
+  margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 18px;
@@ -118,13 +116,11 @@ html, body {
   border-radius: 16px;
   padding: 22px;
   color: #f8fafc;
-  cursor: pointer;
 }
 
 .card .name {
   font-size: 24px;
   font-weight: 700;
-  line-height: 1.25;
 }
 
 .card .grp {
@@ -135,9 +131,9 @@ html, body {
 
 .focusable:focus,
 .focusable.tv-focused {
-  outline: none;
-  border-color: #facc15 !important;
-  box-shadow: 0 0 0 5px rgba(250, 204, 21, 0.35);
+  outline: 5px solid #facc15;
+  border-color: #facc15;
+  box-shadow: 0 0 0 6px rgba(250, 204, 21, 0.35);
   transform: scale(1.02);
 }
 

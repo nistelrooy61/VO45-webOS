@@ -23,14 +23,16 @@ function setFocusIndex(idx) {
     node.classList.toggle("tv-focused", i === currentFocusIndex);
   });
   const target = items[currentFocusIndex];
-  target.focus({ preventScroll: true });
-  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (document.activeElement && document.activeElement !== target && document.activeElement.tagName === "INPUT") {
+    document.activeElement.blur();
+  }
+  try { target.focus({ preventScroll: true }); } catch (_) { target.focus(); }
+  target.scrollIntoView({ block: "center" });
 }
 
 function moveFocusByDirection(keyCode) {
   const items = getFocusableElements();
   if (!items.length) return;
-
   const current = items[currentFocusIndex] || items[0];
   const curRect = current.getBoundingClientRect();
   const curCx = curRect.left + curRect.width / 2;
@@ -51,40 +53,20 @@ function moveFocusByDirection(keyCode) {
     let primary = 0;
     let secondary = 0;
 
-    if (keyCode === 37) { // Left
-      valid = dx < -10;
-      primary = Math.abs(dx);
-      secondary = Math.abs(dy) * 2.5;
-    } else if (keyCode === 39) { // Right
-      valid = dx > 10;
-      primary = Math.abs(dx);
-      secondary = Math.abs(dy) * 2.5;
-    } else if (keyCode === 38) { // Up
-      valid = dy < -10;
-      primary = Math.abs(dy);
-      secondary = Math.abs(dx) * 2.5;
-    } else if (keyCode === 40) { // Down
-      valid = dy > 10;
-      primary = Math.abs(dy);
-      secondary = Math.abs(dx) * 2.5;
-    }
+    if (keyCode === 37) { valid = dx < -10; primary = Math.abs(dx); secondary = Math.abs(dy) * 2.5; }
+    else if (keyCode === 39) { valid = dx > 10; primary = Math.abs(dx); secondary = Math.abs(dy) * 2.5; }
+    else if (keyCode === 38) { valid = dy < -10; primary = Math.abs(dy); secondary = Math.abs(dx) * 2.5; }
+    else if (keyCode === 40) { valid = dy > 10; primary = Math.abs(dy); secondary = Math.abs(dx) * 2.5; }
 
-    if (valid) {
-      const score = primary + secondary;
-      if (score < bestScore) {
-        bestScore = score;
-        bestIdx = i;
-      }
+    if (valid && primary + secondary < bestScore) {
+      bestScore = primary + secondary;
+      bestIdx = i;
     }
   });
 
-  if (bestIdx !== -1) {
-    setFocusIndex(bestIdx);
-  } else if (keyCode === 39 || keyCode === 40) {
-    setFocusIndex(currentFocusIndex + 1);
-  } else if (keyCode === 37 || keyCode === 38) {
-    setFocusIndex(currentFocusIndex - 1);
-  }
+  if (bestIdx !== -1) setFocusIndex(bestIdx);
+  else if (keyCode === 39 || keyCode === 40) setFocusIndex(currentFocusIndex + 1);
+  else if (keyCode === 37 || keyCode === 38) setFocusIndex(currentFocusIndex - 1);
 }
 
 function parseM3u(text) {
@@ -92,7 +74,6 @@ function parseM3u(text) {
   const list = [];
   let pendingName = "";
   let pendingGroup = "Genel";
-
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) continue;
@@ -114,16 +95,15 @@ function renderChannels() {
   const grid = el("channelGrid");
   const status = el("status");
   grid.innerHTML = "";
-
   if (!channels.length) {
     status.textContent = "Liste boş. URL girin veya M3U dosyası yükleyin.";
     setFocusIndex(0);
     return;
   }
   status.textContent = `${channels.length} kanal yüklendi`;
-
   channels.forEach((ch, i) => {
     const card = document.createElement("button");
+    card.type = "button";
     card.className = "focusable card";
     card.tabIndex = 0;
     card.innerHTML = `<div class="name">${ch.name}</div><div class="grp">${ch.group}</div>`;
@@ -136,32 +116,20 @@ function renderChannels() {
 function openChannel(index) {
   const ch = channels[index];
   if (!ch) return;
-
   el("listView").classList.add("hidden");
   el("playerView").classList.remove("hidden");
   el("nowPlaying").textContent = ch.name;
   el("playerErr").textContent = "";
 
   const video = el("video");
-  if (hls) {
-    hls.destroy();
-    hls = null;
-  }
-
+  if (hls) { hls.destroy(); hls = null; }
   if (ch.url.includes(".m3u8") && window.Hls && window.Hls.isSupported()) {
     hls = new window.Hls({ enableWorker: false });
     hls.loadSource(ch.url);
     hls.attachMedia(video);
-    hls.on(window.Hls.Events.ERROR, (_, data) => {
-      if (data.fatal) {
-        el("playerErr").textContent = `HLS Hatası: ${data.type} / ${data.details}`;
-      }
-    });
   } else {
     video.src = ch.url;
-    video.play().catch((e) => {
-      el("playerErr").textContent = `Oynatılamadı: ${e.message}`;
-    });
+    video.play().catch((e) => { el("playerErr").textContent = `Oynatılamadı: ${e.message}`; });
   }
   setFocusIndex(0);
 }
@@ -171,10 +139,7 @@ function backToList() {
   video.pause();
   video.removeAttribute("src");
   video.load();
-  if (hls) {
-    hls.destroy();
-    hls = null;
-  }
+  if (hls) { hls.destroy(); hls = null; }
   el("playerView").classList.add("hidden");
   el("listView").classList.remove("hidden");
   setFocusIndex(0);
@@ -187,8 +152,7 @@ async function loadFromUrl() {
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const text = await res.text();
-    channels = parseM3u(text);
+    channels = parseM3u(await res.text());
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ url, channels }));
     renderChannels();
   } catch (err) {
@@ -207,7 +171,7 @@ function loadFromFile(file) {
 }
 
 el("loadUrlBtn").onclick = loadFromUrl;
-el("fileLabel").onclick = () => el("m3uFile").click();
+el("fileBtn").onclick = () => el("m3uFile").click();
 el("m3uFile").onchange = (e) => e.target.files[0] && loadFromFile(e.target.files[0]);
 el("clearBtn").onclick = () => {
   localStorage.removeItem(STORAGE_KEY);
@@ -217,8 +181,8 @@ el("clearBtn").onclick = () => {
 };
 el("backBtn").onclick = backToList;
 
-document.addEventListener("keydown", (e) => {
-  const code = e.keyCode;
+window.addEventListener("keydown", (e) => {
+  const code = e.keyCode || e.which;
   if (code === 461 || e.key === "XF86Back" || e.key === "Escape") {
     if (!el("playerView").classList.contains("hidden")) {
       e.preventDefault();
@@ -226,26 +190,23 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-
   if ([37, 38, 39, 40].includes(code)) {
     const active = document.activeElement;
-    if (active && active.tagName === "INPUT" && (code === 37 || code === 39)) {
-      return;
-    }
+    if (active && active.tagName === "INPUT" && (code === 37 || code === 39)) return;
     e.preventDefault();
     moveFocusByDirection(code);
     return;
   }
-
   if (code === 13) {
     const items = getFocusableElements();
     const target = items[currentFocusIndex];
-    if (target && document.activeElement !== target) {
+    if (target) {
       e.preventDefault();
-      target.click();
+      if (target.tagName === "INPUT") target.focus();
+      else target.click();
     }
   }
-});
+}, true);
 
 const saved = localStorage.getItem(STORAGE_KEY);
 if (saved) {
@@ -256,4 +217,4 @@ if (saved) {
   } catch (_) {}
 }
 renderChannels();
-setTimeout(() => setFocusIndex(0), 100);
+setTimeout(() => setFocusIndex(0), 150);
